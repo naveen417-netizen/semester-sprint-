@@ -1,0 +1,6 @@
+{
+  "name": "Semester Sprint",
+  "description": "Plan smarter. Learn better. Finish stronger. AI-powered academic productivity workspace for organizing semesters, study timetables, academic libraries, and exam preparation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
