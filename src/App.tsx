@@ -45,6 +45,7 @@ type WorkspaceTab = 'dashboard' | 'planner' | 'ai' | 'library' | 'analytics' | '
 export default function App() {
   const [workspace, setWorkspace] = useState<WorkspaceState | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [screen, setScreen] = useState<AppScreen>('landing');
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('dashboard');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -64,7 +65,9 @@ export default function App() {
     topicName?: string;
   } | null>(null);
 
-  useEffect(() => {
+  const loadInitialState = () => {
+    setLoading(true);
+    setLoadError(null);
     fetchWorkspaceState()
       .then((data) => {
         setWorkspace(data);
@@ -74,7 +77,18 @@ export default function App() {
           document.documentElement.classList.remove('dark');
         }
       })
+      .catch((err) => {
+        setLoadError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to connect to the Semester Sprint backend API.'
+        );
+      })
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    loadInitialState();
   }, []);
 
   useEffect(() => {
@@ -167,12 +181,36 @@ export default function App() {
     return hits.slice(0, 8);
   }, [workspace, globalQuery]);
 
-  if (loading || !workspace) {
+  if (loading) {
     return (
       <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0B1120] flex items-center justify-center">
         <div className="flex items-center gap-3 text-sm font-semibold text-[#172554] dark:text-slate-200">
           <Loader2 className="w-5 h-5 animate-spin text-[#3157B7]" />
           <span>Loading Semester Sprint...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (loadError || !workspace) {
+    return (
+      <div className="min-h-screen bg-[#FAF9F6] dark:bg-[#0B1120] flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-[#172554]/10 dark:border-slate-800 rounded-2xl p-6 space-y-4">
+          <div>
+            <h1 className="text-lg font-bold text-[#172554] dark:text-white">
+              Unable to load Semester Sprint
+            </h1>
+            <p className="text-xs text-[#172554]/70 dark:text-slate-300 mt-1">
+              {loadError || 'The backend API did not return workspace data.'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={loadInitialState}
+            className="px-4 py-2 text-xs font-semibold text-white bg-[#3157B7] hover:bg-[#172554] rounded-lg transition-colors"
+          >
+            Try Again
+          </button>
         </div>
       </div>
     );

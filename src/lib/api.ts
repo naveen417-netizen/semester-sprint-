@@ -5,9 +5,20 @@ import type {
 } from '../types/academic';
 
 async function handleJson<T>(res: Response): Promise<T> {
-  const data = await res.json().catch(() => ({}));
+  const contentType = res.headers.get('content-type') || '';
+  const isJson = contentType.includes('application/json');
+  const data = isJson ? await res.json().catch(() => ({})) : {};
   if (!res.ok) {
-    throw new Error((data as { error?: string }).error || `Request failed (${res.status})`);
+    const serverMessage = (data as { error?: string }).error;
+    throw new Error(
+      serverMessage ||
+        `API request failed (${res.status} ${res.statusText || 'Error'}) at ${res.url || 'server'}`
+    );
+  }
+  if (!isJson) {
+    throw new Error(
+      `Unexpected response format from server (expected JSON). Ensure /api routes are deployed properly.`
+    );
   }
   return data as T;
 }

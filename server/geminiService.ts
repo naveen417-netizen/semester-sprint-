@@ -1,4 +1,3 @@
-import fs from 'node:fs';
 import { GoogleGenAI } from '@google/genai';
 import type {
   AcademicDocument,
@@ -8,14 +7,14 @@ import type {
   StudySession,
   SubjectItem,
   TimetableSlot,
-} from '../src/types/academic.ts';
-import { resolveSafeUploadPath } from './storage.ts';
+} from '../src/types/academic';
+import { readDocumentBuffer } from './storage';
 
 function getAiClient(): GoogleGenAI {
   const key = process.env.GEMINI_API_KEY;
   if (!key || key === 'MY_GEMINI_API_KEY' || key.trim() === '') {
     const err = new Error(
-      'Gemini AI is not configured. Please add GEMINI_API_KEY in the Settings > Secrets panel.'
+      'Gemini AI is not configured. Please add GEMINI_API_KEY in your Vercel Environment Variables (or Settings > Secrets in AI Studio).'
     ) as Error & { statusCode?: number };
     err.statusCode = 503;
     throw err;
@@ -399,12 +398,14 @@ export async function generateRescuePlanWithAi(params: {
   };
 }
 
-function loadDocumentContentBlocks(
+async function loadDocumentContentBlocks(
   docs: Array<AcademicDocument & { storedFilename: string }>
-): Array<
-  | { type: 'document'; mime_type: string; data: string }
-  | { type: 'image'; mime_type: string; data: string }
-  | { type: 'text'; text: string }
+): Promise<
+  Array<
+    | { type: 'document'; mime_type: string; data: string }
+    | { type: 'image'; mime_type: string; data: string }
+    | { type: 'text'; text: string }
+  >
 > {
   const blocks: Array<
     | { type: 'document'; mime_type: string; data: string }
@@ -413,11 +414,10 @@ function loadDocumentContentBlocks(
   > = [];
 
   for (const doc of docs) {
-    const filePath = resolveSafeUploadPath(doc.storedFilename);
-    if (!fs.existsSync(filePath)) continue;
+    const buf = await readDocumentBuffer(doc.storedFilename);
+    if (!buf) continue;
 
     if (doc.mimeType === 'application/pdf') {
-      const buf = fs.readFileSync(filePath);
       blocks.push({
         type: 'text',
         text: `[SOURCE FILE START: "${doc.title}" (filename: ${doc.originalFilename}, subject: ${doc.subjectName}, unit: ${doc.unitName})]`,
@@ -428,7 +428,6 @@ function loadDocumentContentBlocks(
         data: buf.toString('base64'),
       });
     } else if (doc.mimeType.startsWith('image/')) {
-      const buf = fs.readFileSync(filePath);
       blocks.push({
         type: 'text',
         text: `[SOURCE IMAGE START: "${doc.title}" (filename: ${doc.originalFilename}, subject: ${doc.subjectName}, unit: ${doc.unitName})]`,
@@ -444,7 +443,7 @@ function loadDocumentContentBlocks(
         text: `[SOURCE TEXT FILE: "${doc.title}" (filename: ${doc.originalFilename}, subject: ${doc.subjectName}, unit: ${doc.unitName})]\n${doc.extractedText.slice(0, 30000)}\n[SOURCE FILE END]`,
       });
     } else {
-      const textContent = fs.readFileSync(filePath, 'utf8');
+      const textContent = buf.toString('utf8');
       blocks.push({
         type: 'text',
         text: `[SOURCE TEXT FILE: "${doc.title}" (filename: ${doc.originalFilename})]\n${textContent.slice(0, 30000)}\n[SOURCE FILE END]`,
@@ -466,7 +465,7 @@ export async function runAiLearningAssistant(params: {
   attachedDocs: Array<AcademicDocument & { storedFilename: string }>;
 }) {
   const ai = getAiClient();
-  const docBlocks = loadDocumentContentBlocks(params.attachedDocs);
+  const docBlocks = await loadDocumentContentBlocks(params.attachedDocs);
 
   const modeRules =
     params.mode === 'Beginner'
@@ -545,7 +544,7 @@ export async function askMyNotesWithAi(params: {
     throw new Error('Select at least one document from My Library first.');
   }
 
-  const docBlocks = loadDocumentContentBlocks(params.docs);
+  const docBlocks = await loadDocumentContentBlocks(params.docs);
   docBlocks.push({
     type: 'text',
     text: `Question based strictly on the selected uploaded files above:\n${params.question}`,
@@ -604,7 +603,7 @@ export async function analyzePyqPapersWithAi(params: {
     throw new Error('Select at least one Previous-Year Question paper to analyze.');
   }
 
-  const docBlocks = loadDocumentContentBlocks(params.docs);
+  const docBlocks = await loadDocumentContentBlocks(params.docs);
   docBlocks.push({
     type: 'text',
     text: `Analyze these ${params.docs.length} uploaded question paper(s). Extract each question, identify its subject/unit/topic, marks if listed, and compute the exact observed frequency of repeated or closely similar questions across ONLY these ${params.docs.length} uploaded documents.`,
